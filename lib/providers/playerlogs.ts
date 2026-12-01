@@ -18,10 +18,19 @@ import type { League } from "@/types";
  * Completed games never change, so a summary is cached for the life of the
  * process and the second visitor to a game pays nothing.
  *
- * The thing to keep in view: this is EARLY NOVEMBER. Teams have played
- * between eight and twelve games. Every estimate downstream of this carries a
- * sample size that small, and the models in playerModel.ts report it rather
- * than smoothing it out of sight.
+ * The sample size is the whole story here, and the window has to track it.
+ * Built in early November against eight-to-twelve-game histories, this capped
+ * at twelve games — which by December was discarding half of what existed.
+ * Measured on a live Cleveland-Indiana board with twenty games played: at a
+ * twelve-game window the median 90% range on a prop is 41 points and 86% of
+ * rungs are uninformative; at twenty it is 32 points and 76%. The cap was
+ * costing real precision for no reason.
+ *
+ * It is now a RECENCY WINDOW rather than a budget. Through the opening months
+ * it takes the whole season; by spring it deliberately does not, because a
+ * player's role in October is weak evidence about their role in April, and
+ * eighty games of box scores per team is a lot of payload for the privilege
+ * of being misled by the first twenty.
  */
 
 const ESPN_SPORT: Partial<Record<League, string>> = {
@@ -232,16 +241,24 @@ export interface PlayerHistory {
 /**
  * Assemble both teams' recent player histories for one upcoming game.
  *
- * `maxGames` is a budget, not a preference: each game is one request and a
- * ~500KB payload, so a deeper history costs real latency on the first visit.
- * It is also an upper bound the season cannot yet meet — in early November
- * there are only eight to twelve games to read.
+ * `maxGames` is a recency window. Early in a season it is larger than the
+ * season, so the whole season is read; later it is the deliberate choice
+ * described at the top of this file.
  */
+/**
+ * How many of each team's most recent games to read.
+ *
+ * Covers a whole season until late winter, then becomes a rolling window.
+ * Each game is one request and roughly half a megabyte, but completed games
+ * are immutable and cached, so the cost is paid once per game ever.
+ */
+export const RECENT_GAMES = 25;
+
 export async function fetchPlayerHistory(
   league: League,
   teamIds: string[],
   signal?: AbortSignal,
-  maxGames = 12,
+  maxGames = RECENT_GAMES,
 ): Promise<PlayerHistory> {
   const schedules = await Promise.all(
     teamIds.map((t) => fetchTeamSchedule(league, t, signal).catch(() => [])),

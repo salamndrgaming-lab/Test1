@@ -216,7 +216,8 @@ export function SgpBuilder({ rec }: { rec: SgpRecommendation }) {
   };
   const [stake, setStake] = useState(10);
   const [acknowledged, setAcknowledged] = useState(false);
-  const { record } = usePredictions();
+  const { record, grade, checkClosingLines, pendingCount, unpricedCount } =
+    usePredictions();
 
   /*
    * Log every pick the model shows, so it can be graded once games finish.
@@ -244,6 +245,34 @@ export function SgpBuilder({ rec }: { rec: SgpRecommendation }) {
     record(logSlip);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legIds]);
+
+  /*
+   * Settle and price whatever is ready, from HERE.
+   *
+   * Picks were being logged on this tab and graded only on the model tab, so
+   * the report card advanced solely for a reader who went looking for it. Weeks
+   * of picks sat ungraded, and the honest-looking "no settled predictions yet"
+   * was reporting a dead scheduler rather than a shortage of games.
+   *
+   * There is no server and no database behind this: the log is in this
+   * browser's local storage, so it can only ever advance while someone has
+   * the page open. Grading from the tab people actually use is the difference
+   * between that happening weekly and not at all. The panel says so in words
+   * as well, because it is a real limit on what the report card can mean.
+   */
+  useEffect(() => {
+    if (pendingCount === 0 && unpricedCount === 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await Promise.all([grade(), checkClosingLines()]);
+      } catch {
+        /* a failed settle is retried on the next visit */
+      }
+    })();
+    return () => { cancelled = true; void cancelled; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCount, unpricedCount]);
 
   const selectedLegs = pool.filter((l) => selectedIds.has(l.id));
   // Measured reasons to distrust the slip, counted from the legs in it.

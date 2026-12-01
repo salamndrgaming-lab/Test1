@@ -58,6 +58,15 @@ export function CalibrationPanel() {
   const [justGraded, setJustGraded] = useState<number | null>(null);
 
   // settle anything that has finished, and price anything the market has closed
+  /*
+   * Re-run as the queue changes, not only once on mount.
+   *
+   * With an empty dependency list this fired a single time per visit, and
+   * `grade` settles at most 25 games a call — so a backlog built over weeks
+   * drained 25 at a time, one visit at a time, and only for a reader who
+   * came to this tab at all. Picks are logged on the SGP tab, which now
+   * settles them too; this keeps draining while the panel is open.
+   */
   useEffect(() => {
     if (pendingCount === 0 && unpricedCount === 0) return;
     let cancelled = false;
@@ -69,7 +78,7 @@ export function CalibrationPanel() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pendingCount, unpricedCount]);
 
   const check = async () => {
     setChecking(true);
@@ -95,6 +104,16 @@ export function CalibrationPanel() {
             the fast signal
           </span>
         </div>
+        <p className="mb-2 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.7rem] leading-relaxed text-[var(--muted)]">
+          This record lives in <strong>this browser only</strong>. There is no
+          server keeping score: picks are logged and graded while someone has
+          the page open, so a month of the site running unattended produces a
+          month of nothing, and clearing site data erases the history. It is
+          per-device too — a phone and a laptop keep separate, unmergeable
+          records. That is a real limit on what the figures below can mean, and
+          it is why they can read as empty after weeks. Durable scoring needs a
+          database behind it.
+        </p>
         <p className="mb-3 text-xs text-[var(--muted)]">
           Did the market move toward the number we took? A side taken at −3
           that closes −4 beat the market, whether or not the bet won. This

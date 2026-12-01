@@ -80,6 +80,11 @@ export interface PlayerSample {
   games: number;
   /** Mean minutes, because a prop on a 12-minute player is a different bet. */
   meanMinutes: number;
+  /** Spread of minutes. A settled role and a volatile one are not the same bet. */
+  minMinutes: number;
+  maxMinutes: number;
+  /** SD of minutes as a fraction of the mean. */
+  minutesVolatility: number;
 }
 
 /** Collect one market's history for every player in the lines. */
@@ -107,6 +112,10 @@ export function samplesFor(
     );
     const n = values.length;
     const mean = values.reduce((a, b) => a + b, 0) / n;
+    const meanMin = minutes.reduce((a, b) => a + b, 0) / n;
+    const sdMin = Math.sqrt(
+      minutes.reduce((a, b) => a + (b - meanMin) ** 2, 0) / Math.max(1, n - 1),
+    );
     const sd = Math.sqrt(
       values.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1),
     );
@@ -121,7 +130,10 @@ export function samplesFor(
       mean,
       sd,
       games: n,
-      meanMinutes: minutes.reduce((a, b) => a + b, 0) / n,
+      meanMinutes: meanMin,
+      minMinutes: Math.min(...minutes),
+      maxMinutes: Math.max(...minutes),
+      minutesVolatility: meanMin > 0 ? sdMin / meanMin : 0,
     });
   }
   return out.sort((a, b) => b.mean - a.mean);
@@ -204,8 +216,27 @@ export interface PlayerOdds {
   historicalMean: number;
   games: number;
   meanMinutes: number;
+  minMinutes: number;
+  maxMinutes: number;
+  /**
+   * True when minutes have swung enough that the games being resampled are
+   * not really the same bet as each other.
+   *
+   * Resampling whole games treats a five-minute blowout and a thirty-five
+   * minute start as equally likely descriptions of tonight. That is fine for
+   * a player whose role is settled and misleading for one whose is not, and
+   * the model has no way to know which tonight will be — so it flags the
+   * condition instead of silently averaging over it.
+   */
+  volatileRole: boolean;
   coupledToGame: boolean;
   rungs: LadderRung[];
+  /**
+   * The player's actual per-game results, so a chart can show the sample the
+   * curve rests on. Twenty dots under a probability curve says more about how
+   * much to trust it than any summary statistic.
+   */
+  observed: number[];
   /** Hit rate above/below the game's projected total, at the central rung. */
   hitGivenOver?: number;
   hitGivenUnder?: number;
@@ -243,7 +274,13 @@ export function playerOdds(
    * games with replacement from the n observed and re-reads the ladder.
    */
   const REPLICATES = 300;
-  const perRep = Math.max(80, Math.floor(runs / 25));
+  /*
+   * Enough draws per replicate that the interval is not itself noisy. Too few
+   * and the reported range widens with sampling error rather than with
+   * genuine uncertainty about the player, which would be the same sin in the
+   * opposite direction.
+   */
+  const perRep = Math.max(400, Math.floor(runs / 10));
   const repRates: number[][] = lines.map(() => []);
   for (let b = 0; b < REPLICATES; b++) {
     const pool: number[] = [];
@@ -332,7 +369,11 @@ export function playerOdds(
     historicalMean: sample.mean,
     games: sample.games,
     meanMinutes: sample.meanMinutes,
+    minMinutes: sample.minMinutes,
+    maxMinutes: sample.maxMinutes,
+    volatileRole: sample.minutesVolatility >= VOLATILE_MINUTES,
     coupledToGame: useShare,
+    observed: [...sample.values].sort((a, b) => a - b),
     rungs,
     hitGivenOver,
     hitGivenUnder,
@@ -341,3 +382,12 @@ export function playerOdds(
 
 /** The smallest history worth simulating at all. */
 export const MIN_GAMES = 4;
+
+/**
+ * Minutes SD over mean, above which a role is called volatile.
+ *
+ * 0.35 means a 28-minute player swinging by roughly ten minutes a night. Set
+ * where it is because that is about where a prop stops being one bet and
+ * starts being two — a bet on the role and a bet on the production.
+ */
+export const VOLATILE_MINUTES = 0.35;

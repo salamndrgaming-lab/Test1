@@ -13,6 +13,7 @@ import {
   type SimSummary,
 } from "@/lib/gameSim";
 import type { PlayerGameLine } from "@/lib/providers/playerlogs";
+import { PropLadderCurve } from "@/components/charts/PropLadderCurve";
 import {
   samplesFor,
   playerOdds,
@@ -651,188 +652,205 @@ export function GameSim({ rec }: { rec: SgpRecommendation }) {
             </div>
           )}
 
-          {propsAvailable && (
-            <div className="mt-3 border-t border-[var(--border)] pt-2.5">
-              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-[0.7rem] font-semibold text-[var(--text)]">
-                  Player props from the players&apos; own games
-                </p>
-                <div className="flex items-center gap-1.5">
-                  {(["points", "rebounds", "assists", "threes"] as PlayerMarket[]).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setMarket(m)}
-                      className={classNames(
-                        "rounded-full border px-2 py-0.5 text-[0.6rem] capitalize transition-colors",
-                        market === m
-                          ? "border-sky-400 bg-sky-400/10 text-sky-200"
-                          : "border-[var(--border)] text-[var(--muted)]",
-                      )}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                  {logs == null && (
-                    <button
-                      onClick={loadLogs}
-                      disabled={logBusy}
-                      className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[0.65rem] text-[var(--muted)] hover:border-[var(--accent)]/50 disabled:opacity-40"
-                    >
-                      {logBusy ? "Reading box scores…" : "Load player games"}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <p className="mb-2 text-[0.65rem] leading-relaxed text-[var(--muted-2)]">
-                Every probability here is simulated from the player&apos;s own
-                box scores this season — no book&apos;s number is an input. Each
-                run resamples one of their actual games, so nothing is assumed
-                about the shape of the distribution. For points, that
-                game&apos;s share of its team&apos;s scoring is applied to
-                tonight&apos;s simulated team score, which is what makes this
-                a projection for THIS game rather than a tally of past ones.
-                The book&apos;s line is used only as the number to grade
-                against, and its price only as something to disagree with.
-              </p>
-              {logNote && (
-                <p className="mb-2 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-[var(--muted)]">
-                  {logNote}
-                </p>
-              )}
-
-              {playerSim && playerSim.rows.length > 0 && (
-                <>
-                  <div className="max-h-[30rem] space-y-2 overflow-y-auto">
-                    {playerSim.rows.map((r) => (
-                      <div
-                        key={`${r.player}|${r.market}`}
-                        className="rounded-lg bg-[var(--surface-2)] p-2"
-                      >
-                        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-[0.7rem]">
-                          <span className="font-semibold text-[var(--text)]">
-                            {r.player}
-                            <span className="ml-1 text-[0.6rem] font-normal text-[var(--muted-2)]">
-                              {r.teamAbbr} · {r.games} games · {r.meanMinutes.toFixed(0)} min
-                            </span>
-                          </span>
-                          <span className="tabular-nums text-[var(--muted)]">
-                            projected{" "}
-                            <span className="font-semibold text-[var(--text)]">
-                              {r.projected.toFixed(1)}
-                            </span>
-                            <span className="ml-1 text-[0.6rem] text-[var(--muted-2)]">
-                              (season avg {r.historicalMean.toFixed(1)})
-                            </span>
-                          </span>
-                        </div>
-                        <table className="w-full text-[0.68rem]">
-                          <thead>
-                            <tr className="text-[0.58rem] uppercase tracking-wide text-[var(--muted-2)]">
-                              <th className="pb-0.5 text-left font-medium">Line</th>
-                              <th className="pb-0.5 text-right font-medium">Over</th>
-                              <th className="pb-0.5 text-right font-medium">Fair over</th>
-                              <th className="pb-0.5 text-right font-medium">Fair under</th>
-                              <th className="pb-0.5 text-right font-medium">90% range</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {r.rungs.map((g) => (
-                              <tr
-                                key={g.line}
-                                className={classNames(
-                                  "border-t border-[var(--border)]",
-                                  g.uncertain ? "text-[var(--muted-2)]" : "",
-                                )}
-                              >
-                                <td className="py-0.5 tabular-nums">{g.line}</td>
-                                <td className="py-0.5 text-right font-semibold tabular-nums">
-                                  {(g.pOver * 100).toFixed(0)}%
-                                </td>
-                                <td className="py-0.5 text-right tabular-nums">
-                                  {g.overOdds > 0 ? "+" : ""}{g.overOdds}
-                                </td>
-                                <td className="py-0.5 text-right tabular-nums">
-                                  {g.underOdds > 0 ? "+" : ""}{g.underOdds}
-                                </td>
-                                <td className="py-0.5 text-right tabular-nums">
-                                  {(g.lo * 100).toFixed(0)}–{(g.hi * 100).toFixed(0)}%
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {r.coupledToGame && r.hitGivenOver != null && (
-                          <p className="mt-1 text-[0.6rem] text-[var(--muted-2)]">
-                            At the central line, {(r.hitGivenOver * 100).toFixed(0)}% when
-                            this game goes over {postedTotal?.line} and{" "}
-                            {(r.hitGivenUnder! * 100).toFixed(0)}% when it stays
-                            under — the player and the game come from one draw.
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <p className="mt-2 text-[0.62rem] leading-relaxed text-[var(--muted-2)]">
-                    <strong>Fair over / fair under</strong> are the odds the
-                    player&apos;s own games imply at that line, with no
-                    bookmaker&apos;s margin in them and nothing posted anywhere
-                    as an input — which also means they are not de-vigged from
-                    anyone&apos;s price, because no price was consulted.
-                    Read the <strong>90% range</strong> next to each: it comes
-                    from resampling WHICH GAMES we happened to see, so it
-                    carries the fact that there are only {logGames} games of
-                    this season to read. A greyed row is one whose range spans{" "}
-                    {(UNINFORMATIVE_RANGE * 100).toFixed(0)} points or more,
-                    meaning this history cannot tell a good number from a bad
-                    one at that line. Most rows will be greyed in November;
-                    they narrow as games accumulate. Whether these odds beat a
-                    closing prop line is untested — the prediction log will
-                    answer that, not this table.
-                    {playerSim.thin > 0 && (
-                      <>
-                        {" "}
-                        {playerSim.thin} further player
-                        {playerSim.thin === 1 ? "" : "s"} appeared in fewer than{" "}
-                        {MIN_GAMES} games and were left out rather than
-                        projected from two or three nights.
-                      </>
-                    )}
-                  </p>
-                </>
-              )}
-
-              {logs != null && logs.length > 0 && completed.length === 0 && (
-                <p className="text-[0.65rem] text-[var(--muted)]">
-                  {logGames} games of box scores loaded. The projections need a
-                  completed run — press Run.
-                </p>
-              )}
-
-              {playerSim && playerSim.rows.length === 0 && (
-                <p className="text-[0.65rem] leading-relaxed text-[var(--muted)]">
-                  No player in these box scores has at least {MIN_GAMES} games
-                  of {market} this season, so there is nothing here a
-                  projection could be built from.
-                </p>
-              )}
-            </div>
-          )}
-
-          {!propsAvailable && (
-            <div className="mt-3 border-t border-[var(--border)] pt-2.5">
-              <p className="mb-1 text-[0.7rem] font-semibold text-[var(--text)]">
-                Player props
-              </p>
-              <p className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-[var(--muted)]">
-                Not available on this game: {propsStatus.reason}
-                {game && !couplesToScoreboard(game.league, "points") && (
-                  <> Pick an NBA or college basketball game above to run it.</>
-                )}
-              </p>
-            </div>
-          )}
         </>
       )}
+
+        {propsAvailable && (
+          <div className="mt-3 border-t border-[var(--border)] pt-2.5">
+            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-[0.7rem] font-semibold text-[var(--text)]">
+                Player props from the players&apos; own games
+              </p>
+              <div className="flex items-center gap-1.5">
+                {(["points", "rebounds", "assists", "threes"] as PlayerMarket[]).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setMarket(m)}
+                    className={classNames(
+                      "rounded-full border px-2 py-0.5 text-[0.6rem] capitalize transition-colors",
+                      market === m
+                        ? "border-sky-400 bg-sky-400/10 text-sky-200"
+                        : "border-[var(--border)] text-[var(--muted)]",
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+                {logs == null && (
+                  <button
+                    onClick={loadLogs}
+                    disabled={logBusy}
+                    className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[0.65rem] text-[var(--muted)] hover:border-[var(--accent)]/50 disabled:opacity-40"
+                  >
+                    {logBusy ? "Reading box scores…" : "Load player games"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="mb-2 text-[0.65rem] leading-relaxed text-[var(--muted-2)]">
+              Every probability here is simulated from the player&apos;s own
+              box scores this season — no book&apos;s number is an input. Each
+              run resamples one of their actual games, so nothing is assumed
+              about the shape of the distribution. For points, that
+              game&apos;s share of its team&apos;s scoring is applied to
+              tonight&apos;s simulated team score, which is what makes this
+              a projection for THIS game rather than a tally of past ones.
+              The book&apos;s line is used only as the number to grade
+              against, and its price only as something to disagree with.
+            </p>
+            {logNote && (
+              <p className="mb-2 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-[var(--muted)]">
+                {logNote}
+              </p>
+            )}
+
+            {playerSim && playerSim.rows.length > 0 && (
+              <>
+                <div className="max-h-[30rem] space-y-2 overflow-y-auto">
+                  {playerSim.rows.map((r) => (
+                    <div
+                      key={`${r.player}|${r.market}`}
+                      className="rounded-lg bg-[var(--surface-2)] p-2"
+                    >
+                      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-[0.7rem]">
+                        <span className="font-semibold text-[var(--text)]">
+                          {r.player}
+                          <span className="ml-1 text-[0.6rem] font-normal text-[var(--muted-2)]">
+                            {r.teamAbbr} · {r.games} games · {r.meanMinutes.toFixed(0)} min
+                          </span>
+                        </span>
+                        <span className="tabular-nums text-[var(--muted)]">
+                          projected{" "}
+                          <span className="font-semibold text-[var(--text)]">
+                            {r.projected.toFixed(1)}
+                          </span>
+                          <span className="ml-1 text-[0.6rem] text-[var(--muted-2)]">
+                            (season avg {r.historicalMean.toFixed(1)})
+                          </span>
+                        </span>
+                      </div>
+                      <table className="w-full text-[0.68rem]">
+                        <thead>
+                          <tr className="text-[0.58rem] uppercase tracking-wide text-[var(--muted-2)]">
+                            <th className="pb-0.5 text-left font-medium">Line</th>
+                            <th className="pb-0.5 text-right font-medium">Over</th>
+                            <th className="pb-0.5 text-right font-medium">Fair over</th>
+                            <th className="pb-0.5 text-right font-medium">Fair under</th>
+                            <th className="pb-0.5 text-right font-medium">90% range</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {r.rungs.map((g) => (
+                            <tr
+                              key={g.line}
+                              className={classNames(
+                                "border-t border-[var(--border)]",
+                                g.uncertain ? "text-[var(--muted-2)]" : "",
+                              )}
+                            >
+                              <td className="py-0.5 tabular-nums">{g.line}</td>
+                              <td className="py-0.5 text-right font-semibold tabular-nums">
+                                {(g.pOver * 100).toFixed(0)}%
+                              </td>
+                              <td className="py-0.5 text-right tabular-nums">
+                                {g.overOdds > 0 ? "+" : ""}{g.overOdds}
+                              </td>
+                              <td className="py-0.5 text-right tabular-nums">
+                                {g.underOdds > 0 ? "+" : ""}{g.underOdds}
+                              </td>
+                              <td className="py-0.5 text-right tabular-nums">
+                                {(g.lo * 100).toFixed(0)}–{(g.hi * 100).toFixed(0)}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <div className="mt-1.5">
+                        <PropLadderCurve
+                          rungs={r.rungs}
+                          observed={r.observed}
+                          stat={r.market}
+                        />
+                      </div>
+                      {r.volatileRole && (
+                        <p className="mt-1 text-[0.6rem] leading-relaxed text-amber-300/90">
+                          Minutes have swung from {r.minMinutes.toFixed(0)} to{" "}
+                          {r.maxMinutes.toFixed(0)} across these games, so the
+                          nights being resampled are not really the same bet as
+                          each other — this is a wager on the role as much as on
+                          the production.
+                        </p>
+                      )}
+                      {r.coupledToGame && r.hitGivenOver != null && (
+                        <p className="mt-1 text-[0.6rem] text-[var(--muted-2)]">
+                          At the central line, {(r.hitGivenOver * 100).toFixed(0)}% when
+                          this game goes over {postedTotal?.line} and{" "}
+                          {(r.hitGivenUnder! * 100).toFixed(0)}% when it stays
+                          under — the player and the game come from one draw.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[0.62rem] leading-relaxed text-[var(--muted-2)]">
+                  <strong>Fair over / fair under</strong> are the odds the
+                  player&apos;s own games imply at that line, with no
+                  bookmaker&apos;s margin in them and nothing posted anywhere
+                  as an input — which also means they are not de-vigged from
+                  anyone&apos;s price, because no price was consulted.
+                  Read the <strong>90% range</strong> next to each: it comes
+                  from resampling WHICH GAMES we happened to see, so it
+                  carries the fact that there are only {logGames} games of
+                  this season to read. A greyed row is one whose range spans{" "}
+                  {(UNINFORMATIVE_RANGE * 100).toFixed(0)} points or more,
+                  meaning this history cannot tell a good number from a bad
+                  one at that line. Most rows will be greyed in November;
+                  they narrow as games accumulate. Whether these odds beat a
+                  closing prop line is untested — the prediction log will
+                  answer that, not this table.
+                  {playerSim.thin > 0 && (
+                    <>
+                      {" "}
+                      {playerSim.thin} further player
+                      {playerSim.thin === 1 ? "" : "s"} appeared in fewer than{" "}
+                      {MIN_GAMES} games and were left out rather than
+                      projected from two or three nights.
+                    </>
+                  )}
+                </p>
+              </>
+            )}
+
+            {logs != null && logs.length > 0 && completed.length === 0 && (
+              <p className="text-[0.65rem] text-[var(--muted)]">
+                {logGames} games of box scores loaded. The projections need a
+                completed run — press Run.
+              </p>
+            )}
+
+            {playerSim && playerSim.rows.length === 0 && (
+              <p className="text-[0.65rem] leading-relaxed text-[var(--muted)]">
+                No player in these box scores has at least {MIN_GAMES} games
+                of {market} this season, so there is nothing here a
+                projection could be built from.
+              </p>
+            )}
+          </div>
+        )}
+
+        {!propsAvailable && (
+          <div className="mt-3 border-t border-[var(--border)] pt-2.5">
+            <p className="mb-1 text-[0.7rem] font-semibold text-[var(--text)]">
+              Player props
+            </p>
+            <p className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-[var(--muted)]">
+              Not available on this game: {propsStatus.reason}
+              {game && !couplesToScoreboard(game.league, "points") && (
+                <> Pick an NBA or college basketball game above to run it.</>
+              )}
+            </p>
+          </div>
+        )}
     </div>
   );
 }

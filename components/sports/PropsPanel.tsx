@@ -60,14 +60,36 @@ export function PropsPanel({ rec }: { rec: SgpRecommendation }) {
   // and re-run everything downstream of it.
   const eventIds = useMemo(() => rec.propEventIds ?? {}, [rec.propEventIds]);
 
+  /*
+   * Grouped by league, because a flat list is not a list anyone can use.
+   *
+   * This was whatever order the board came in — on a live December evening,
+   * forty games with the eight NBA ones scattered through them and nothing
+   * marking which was which. The simulator had the same bug and got fixed;
+   * this panel did not, so "no NBA on player props" was true from where the
+   * reader was sitting while the data was all present.
+   */
   const games = useMemo(() => {
     const seen = new Map<string, { gameId: string; matchup: string; league: string }>();
     for (const l of pool) {
       if (!eventIds[l.gameId] || seen.has(l.gameId)) continue;
       seen.set(l.gameId, { gameId: l.gameId, matchup: l.matchup, league: l.league });
     }
-    return [...seen.values()];
+    return [...seen.values()].sort(
+      (a, b) =>
+        a.league.localeCompare(b.league) || a.matchup.localeCompare(b.matchup),
+    );
   }, [pool, eventIds]);
+
+  const leagueGroups = useMemo(() => {
+    const out: { league: string; games: typeof games }[] = [];
+    for (const g of games) {
+      let grp = out.find((o) => o.league === g.league);
+      if (!grp) { grp = { league: g.league, games: [] }; out.push(grp); }
+      grp.games.push(g);
+    }
+    return out;
+  }, [games]);
 
   const [gameId, setGameId] = useState<string>("");
   const [lines, setLines] = useState<PropLine[] | null>(null);
@@ -176,10 +198,17 @@ export function PropsPanel({ rec }: { rec: SgpRecommendation }) {
             onChange={(e) => { setGameId(e.target.value); setLines(null); setNote(null); }}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm"
           >
-            {games.map((g) => (
-              <option key={g.gameId} value={g.gameId}>
-                {g.matchup} · {g.league}
-              </option>
+            {leagueGroups.map((grp) => (
+              <optgroup
+                key={grp.league}
+                label={`${grp.league} — ${grp.games.length} game${grp.games.length === 1 ? "" : "s"}`}
+              >
+                {grp.games.map((g) => (
+                  <option key={g.gameId} value={g.gameId}>
+                    {g.matchup}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>

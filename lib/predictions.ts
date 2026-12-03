@@ -229,6 +229,70 @@ export function scoreClv(records: PredictionRecord[]): ClvScore {
   };
 }
 
+/**
+ * Merge incoming records into the stored ones.
+ *
+ * Field-wise and additive, never destructive, because the two writers hold
+ * different knowledge: a browser knows about new picks, the cron knows about
+ * results and closing lines, and neither should be able to erase what the
+ * other learned. So a value already set is kept unless the incoming record
+ * carries one the stored one lacks.
+ *
+ * The one asymmetry: `graded` and the closing-line fields only ever go from
+ * absent to present. A re-sent ungraded copy of a pick that has since been
+ * graded must not reopen it, which is exactly what a naive object spread in
+ * the wrong order would do.
+ */
+export function mergeRecords(
+  stored: PredictionRecord[],
+  incoming: PredictionRecord[],
+): { records: PredictionRecord[]; added: number; updated: number } {
+  const byId = new Map(stored.map((r) => [r.id, r]));
+  let added = 0;
+  let updated = 0;
+
+  for (const next of incoming) {
+    if (!next?.id) continue;
+    const prev = byId.get(next.id);
+    if (!prev) {
+      byId.set(next.id, next);
+      added++;
+      continue;
+    }
+    const merged: PredictionRecord = { ...prev };
+    let changed = false;
+
+    // Grading: absent -> present only.
+    if (!prev.graded && next.graded) {
+      merged.graded = true;
+      merged.won = next.won;
+      merged.push = next.push;
+      merged.finalHome = next.finalHome;
+      merged.finalAway = next.finalAway;
+      merged.gradedAt = next.gradedAt;
+      changed = true;
+    }
+    // Closing line: absent -> present only.
+    if (prev.closingLine === undefined && next.closingLine !== undefined) {
+      merged.closingLine = next.closingLine;
+      merged.lineValue = next.lineValue;
+      merged.probabilityValue = next.probabilityValue;
+      merged.clvCheckedAt = next.clvCheckedAt;
+      changed = true;
+    }
+    if (changed) {
+      byId.set(next.id, merged);
+      updated++;
+    }
+  }
+
+  // Newest first, which is the order every reader wants.
+  const records = [...byId.values()].sort(
+    (a, b) => +new Date(b.recordedAt) - +new Date(a.recordedAt),
+  );
+  return { records, added, updated };
+}
+
 /** Grade one prediction against a final score. */
 export function gradePrediction(
   p: PredictionRecord,

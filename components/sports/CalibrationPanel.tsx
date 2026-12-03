@@ -52,6 +52,8 @@ export function CalibrationPanel() {
     pendingCount,
     unpricedCount,
     records,
+    server,
+    syncServer,
     clear,
   } = usePredictions();
   const [checking, setChecking] = useState(false);
@@ -67,6 +69,13 @@ export function CalibrationPanel() {
    * came to this tab at all. Picks are logged on the SGP tab, which now
    * settles them too; this keeps draining while the panel is open.
    */
+  // Pull the shared log in first, so this panel opens on everything every
+  // device and every nightly pass has learned, not just this browser's share.
+  useEffect(() => {
+    void syncServer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (pendingCount === 0 && unpricedCount === 0) return;
     let cancelled = false;
@@ -104,16 +113,29 @@ export function CalibrationPanel() {
             the fast signal
           </span>
         </div>
-        <p className="mb-2 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.7rem] leading-relaxed text-[var(--muted)]">
-          This record lives in <strong>this browser only</strong>. There is no
-          server keeping score: picks are logged and graded while someone has
-          the page open, so a month of the site running unattended produces a
-          month of nothing, and clearing site data erases the history. It is
-          per-device too — a phone and a laptop keep separate, unmergeable
-          records. That is a real limit on what the figures below can mean, and
-          it is why they can read as empty after weeks. Durable scoring needs a
-          database behind it.
-        </p>
+        {server?.stored === true ? (
+          <p className="mb-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[0.7rem] leading-relaxed text-[var(--muted)]">
+            Kept in a <strong>shared log on the server</strong>, holding{" "}
+            {server.total ?? records.length} pick
+            {(server.total ?? records.length) === 1 ? "" : "s"} from every
+            device, and settled by a nightly pass whether or not anyone has
+            this page open. Clearing site data no longer erases it.
+            {server.updatedAt && (
+              <> Last written {new Date(server.updatedAt).toLocaleString()}.</>
+            )}
+          </p>
+        ) : (
+          <p className="mb-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-2.5 py-1.5 text-[0.7rem] leading-relaxed text-[var(--muted)]">
+            No durable store is connected, so this record lives in{" "}
+            <strong>this browser only</strong>: picks are logged and graded
+            while someone has the page open, a month of unattended running
+            produces a month of nothing, clearing site data erases it, and a
+            phone and a laptop keep separate unmergeable records. That is a
+            real limit on what the figures below can mean. Connecting a Blob
+            store in the Vercel dashboard switches this on — the code for it is
+            already deployed and waiting for the token.
+          </p>
+        )}
         <p className="mb-3 text-xs text-[var(--muted)]">
           Did the market move toward the number we took? A side taken at −3
           that closes −4 beat the market, whether or not the bet won. This
